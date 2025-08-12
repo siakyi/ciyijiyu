@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>词语记忆挑战</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+        .game-container {
+            width: 100%;
+            max-width: 900px;
+            background: #ffffff;
+            border-radius: 2rem;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+            padding: 2rem;
+            text-align: center;
+        }
+        .question-card {
+            background-color: #4f46e5;
+            color: white;
+            padding: 2rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            font-size: 2rem;
+            font-weight: bold;
+            display: flex;
+            flex-direction: column; /* Added to stack Chinese and pinyin */
+            justify-content: center;
+            align-items: center;
+            min-height: 120px;
+        }
+        .answers-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 1rem;
+            margin-top: 2rem;
+        }
+        @media (min-width: 640px) {
+            .answers-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+        .answer-card {
+            background-color: #e5e7eb;
+            color: #1f2937;
+            padding: 1.5rem;
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.2s;
+            text-align: center;
+            height: 150px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            white-space: pre-wrap;
+            position: relative;
+        }
+        .answer-card:hover {
+            background-color: #d1d5db;
+            transform: translateY(-2px);
+        }
+        .answer-card.correct {
+            background-color: #10b981;
+            color: white;
+        }
+        .answer-card.incorrect {
+            background-color: #ef4444;
+            color: white;
+        }
+        .game-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 1rem;
+        }
+        .game-info h2 {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #1f2937;
+        }
+        .button {
+            padding: 0.75rem 2rem;
+            font-size: 1rem;
+            font-weight: 600;
+            border-radius: 9999px;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.3s, transform 0.2s;
+            background-color: #3b82f6;
+            color: white;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .button:hover {
+            background-color: #2563eb;
+            transform: translateY(-2px);
+        }
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            visibility: hidden;
+            opacity: 0;
+            transition: visibility 0s, opacity 0.3s;
+        }
+        .modal.show {
+            visibility: visible;
+            opacity: 1;
+        }
+        .modal-content {
+            background: white;
+            padding: 2rem 4rem;
+            border-radius: 1rem;
+            text-align: center;
+            transform: scale(0.9);
+            transition: transform 0.3s;
+        }
+        .modal.show .modal-content {
+            transform: scale(1);
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 class="text-3xl font-bold text-gray-800">词语记忆挑战</h1>
+        <p class="text-gray-600 mt-2">选择与上方词语解释相匹配的选项。</p>
+        <div class="game-info mt-4">
+            <h2 class="text-xl font-semibold text-gray-800">分数: <span id="score">0</span></h2>
+            <button class="button" id="reset-button">重新开始</button>
+        </div>
+        <div id="question-card" class="question-card mt-6"></div>
+        <div id="answers-grid" class="answers-grid"></div>
+    </div>
+
+    <div id="game-over-modal" class="modal">
+        <div class="modal-content">
+            <h2 class="text-3xl font-bold text-gray-800 mb-4">游戏结束！</h2>
+            <p class="text-lg text-gray-600">你的最终分数是: <span id="final-score" class="font-bold">0</span></p>
+            <button class="button mt-6" onclick="window.location.reload()">再玩一次</button>
+        </div>
+    </div>
+
+    <script>
+        // 词语数据，包含中文、拼音、华文解释、马来文翻译和英文翻译
+        const words = [
+            { chinese: "衣裳", pinyin: "yī shang", explanation: "衣服\r\npakaian\r\nclothes" },
+            { chinese: "绣花儿", pinyin: "xiù huār", explanation: "用彩线在布上绣成的花样\r\nsulaman bunga\r\nembroidered flowers" },
+            { chinese: "纺织", pinyin: "fǎng zhī", explanation: "把棉花、毛等纺成线并织成布\r\nmemintal dan menenun\r\nspinning and weaving" },
+            { chinese: "荒芜", pinyin: "huāng wú", explanation: "长满野草，无人管理\r\nterbiar / tidak terurus\r\novergrown / neglected" },
+            { chinese: "凋谢", pinyin: "diāo xiè", explanation: "花朵枯萎脱落\r\nlayu\r\nwither / fade" },
+            { chinese: "疮痍满目", pinyin: "chuāng yí mǎn mù", explanation: "形容到处是破坏、荒凉的景象\r\npenuh kemusnahan\r\nscene of devastation" },
+            { chinese: "受刑", pinyin: "shòu xíng", explanation: "遭受刑罚\r\nmenerima hukuman\r\nundergo punishment" },
+            { chinese: "僧侣", pinyin: "sēng lǚ", explanation: "出家的和尚或尼姑\r\nsami atau rahib\r\nmonk or nun" },
+            { chinese: "天帝", pinyin: "tiān dì", explanation: "天上的神或最高的神\r\ndewa langit\r\nheavenly emperor / god" },
+            { chinese: "火炬", pinyin: "huǒ jù", explanation: "用作照明或仪式的火把\r\nobor\r\ntorch" },
+            { chinese: "瀑布", pinyin: "pù bù", explanation: "从高处流下的水\r\nair terjun\r\nwaterfall" },
+            { chinese: "杖", pinyin: "zhàng", explanation: "拐杖或长棍\r\ntongkat\r\nstaff / cane" },
+            { chinese: "犁田", pinyin: "lí tián", explanation: "用犁翻土耕田\r\nmembajak sawah\r\nplough the field" },
+            { chinese: "歌谣", pinyin: "gē yáo", explanation: "民间流传的歌曲\r\nlagu rakyat\r\nfolk song" }
+        ];
+
+        const questionCard = document.getElementById('question-card');
+        const answersGrid = document.getElementById('answers-grid');
+        const scoreDisplay = document.getElementById('score');
+        const resetButton = document.getElementById('reset-button');
+        const modal = document.getElementById('game-over-modal');
+        const finalScoreDisplay = document.getElementById('final-score');
+
+        let score = 0;
+        let availableWords = [];
+
+        /**
+         * 随机打乱数组
+         * @param {Array} array - 要打乱的数组
+         */
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        /**
+         * 初始化游戏
+         */
+        function initializeGame() {
+            score = 0;
+            scoreDisplay.textContent = score;
+            // 复制词语数组并打乱，作为待出题的词语
+            availableWords = [...words];
+            shuffle(availableWords);
+            modal.classList.remove('show');
+            showNextQuestion();
+        }
+
+        /**
+         * 展示下一个问题
+         */
+        function showNextQuestion() {
+            // 如果所有词语都已出题，则游戏结束
+            if (availableWords.length === 0) {
+                endGame();
+                return;
+            }
+
+            // 移除当前问题
+            const currentWord = availableWords.pop();
+            questionCard.innerHTML = `
+                <span>${currentWord.chinese}</span>
+                <span class="text-xl mt-2 opacity-80">${currentWord.pinyin}</span>
+            `;
+
+            // 清空旧的答案
+            answersGrid.innerHTML = '';
+            
+            // 准备答案选项
+            const answers = [{
+                explanation: currentWord.explanation,
+                isCorrect: true
+            }];
+
+            // 随机选择3个错误的答案
+            const otherWords = words.filter(word => word.chinese !== currentWord.chinese);
+            shuffle(otherWords);
+            for (let i = 0; i < 3 && i < otherWords.length; i++) {
+                answers.push({
+                    explanation: otherWords[i].explanation,
+                    isCorrect: false
+                });
+            }
+
+            // 打乱答案选项
+            shuffle(answers);
+
+            // 创建答案卡片
+            answers.forEach(answer => {
+                const card = document.createElement('div');
+                card.classList.add('answer-card');
+                card.textContent = answer.explanation;
+                card.dataset.isCorrect = answer.isCorrect;
+                card.addEventListener('click', checkAnswer);
+                answersGrid.appendChild(card);
+            });
+        }
+
+        /**
+         * 检查答案
+         * @param {Event} event - 点击事件
+         */
+        function checkAnswer(event) {
+            const selectedCard = event.target;
+            const isCorrect = selectedCard.dataset.isCorrect === 'true';
+
+            // 移除所有卡片的点击事件，防止重复点击
+            const allAnswerCards = answersGrid.querySelectorAll('.answer-card');
+            allAnswerCards.forEach(card => card.removeEventListener('click', checkAnswer));
+
+            // 更新分数和卡片样式
+            if (isCorrect) {
+                selectedCard.classList.add('correct');
+                score += 20; // 答对加20分
+            } else {
+                selectedCard.classList.add('incorrect');
+                score = Math.max(0, score - 5); // 答错扣5分，最低为0
+            }
+            scoreDisplay.textContent = score;
+
+            setTimeout(() => {
+                showNextQuestion();
+            }, 1000);
+        }
+
+        /**
+         * 结束游戏
+         */
+        function endGame() {
+            finalScoreDisplay.textContent = score;
+            modal.classList.add('show');
+        }
+        
+        // 游戏开始
+        document.addEventListener('DOMContentLoaded', initializeGame);
+        resetButton.addEventListener('click', initializeGame);
+    </script>
+</body>
+</html>
